@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platform Feature Prioritization</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { font-size: 18px; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #F2EDE6; color: #1C2126; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ── Header ── */
+  header { padding: 12px 24px 10px; background: #2E3840; flex-shrink: 0; display: flex; align-items: center; gap: 16px; border-bottom: 3px solid #BF5700; }
+  .hd-title { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  header h1 { font-size: 1.3rem; font-weight: 700; color: #FFFFFF; letter-spacing: -0.01em; }
+  header h1 span { color: #BF5700; }
+  .hd-desc { font-size: 0.72rem; color: #7A8A94; line-height: 1.4; }
+  .legend { display: flex; gap: 12px; align-items: center; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 0.78rem; color: #A8B4BC; }
+  .leg-dot { width: 9px; height: 9px; border-radius: 2px; }
+
+  /* ── Scorecard — compact inline strip ── */
+  .scorecard { flex-shrink: 0; background: #242D34; border-bottom: 1px solid #1A2228; display: flex; padding: 0 24px; }
+  .sc-platform { display: flex; align-items: center; gap: 10px; flex: 1; padding: 8px 20px; border-right: 1px solid #3A444C; }
+  .sc-platform:first-child { padding-left: 0; }
+  .sc-platform:last-child { border-right: none; }
+  .sc-chip { font-size: 0.68rem; font-weight: 800; padding: 2px 6px; border-radius: 3px; flex-shrink: 0; letter-spacing: 0.04em; }
+  .sc-name { font-size: 0.78rem; color: #8A9BA8; font-weight: 500; flex-shrink: 0; white-space: nowrap; }
+  .sc-bar-wrap { flex: 1; height: 5px; background: #3A444C; border-radius: 3px; overflow: hidden; min-width: 40px; }
+  .sc-bar-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+  .sc-pct { font-size: 0.92rem; font-weight: 700; min-width: 40px; text-align: right; flex-shrink: 0; }
+  .sc-sub { font-size: 0.66rem; color: #4A5860; flex-shrink: 0; white-space: nowrap; }
+
+  /* ── Toolbar ── */
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 24px; border-bottom: 1px solid #DDD5C8; flex-shrink: 0; background: #FDFAF7; flex-wrap: wrap; }
+  .toolbar input { background: #FFFFFF; border: 1px solid #C8BFB4; color: #1C2126; padding: 6px 11px; border-radius: 5px; font-size: 0.88rem; width: 250px; outline: none; box-shadow: inset 0 1px 2px rgba(0,0,0,0.05); }
+  .toolbar input:focus { border-color: #BF5700; box-shadow: 0 0 0 2px #BF570020; }
+  .toolbar select { background: #FFFFFF; border: 1px solid #C8BFB4; color: #1C2126; padding: 6px 9px; border-radius: 5px; font-size: 0.88rem; outline: none; cursor: pointer; }
+  .btn { padding: 6px 14px; border-radius: 5px; font-size: 0.88rem; font-weight: 600; cursor: pointer; border: none; transition: all 0.12s; }
+  .btn-add { background: #BF5700; color: #FFFFFF; }
+  .btn-add:hover { background: #9E4800; }
+  .btn-exp { background: #FFFFFF; color: #4A5560; border: 1px solid #C8BFB4; font-weight: 500; }
+  .btn-exp:hover { background: #F2EDE6; color: #2E3840; border-color: #A8A09A; }
+  .btn-rst { background: none; color: #A8B4BC; border: none; font-size: 0.72rem; font-weight: 400; }
+  .btn-rst:hover { color: #C0392B; }
+  .spacer { flex: 1; }
+
+  /* ── Grid ── */
+  .grid-wrap { flex: 1; overflow: auto; background: #F2EDE6; }
+  .grid { min-width: 960px; }
+
+  /* Sticky column header row */
+  .grid-header { display: grid; grid-template-columns: 162px repeat(4, 1fr); position: sticky; top: 0; z-index: 10; border-bottom: 2px solid #1E282E; }
+
+  /* Scrollable card body */
+  .grid-body { padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 9px; }
+
+  /* Each category = its own card */
+  .cat-card { display: grid; grid-template-columns: 162px repeat(4, 1fr); border-radius: 10px; overflow: hidden; border: 1px solid #DDD5C8; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+
+  /* Column headers */
+  .gh { background: #2E3840; border-right: 1px solid #3E4850; padding: 11px 14px; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 7px; color: #E8E0D8; border-bottom: 3px solid transparent; }
+  .gh.corner { color: #7A8590; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; }
+  .gh .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .gh .ct { background: #3E4850; color: #A8B4BC; font-size: 0.75rem; padding: 2px 8px; border-radius: 8px; margin-left: auto; font-weight: 500; }
+  .gh.h-unsorted { border-bottom-color: #BF570060; }
+  .gh.h-need     { border-bottom-color: #16A34A; }
+  .gh.h-nice     { border-bottom-color: #D97706; }
+  .gh.h-no       { border-bottom-color: #7A8590; }
+
+  /* Row labels — dark left panel of each card */
+  .rl { background: #2E3840; padding: 12px 13px; font-size: 0.75rem; font-weight: 700; color: #A8B4BC; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.45; border-right: 1px solid #3E4850; }
+  .rl .rcount { color: #5A6672; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 0.72rem; display: block; margin-top: 5px; }
+
+  /* Drop cells */
+  .dc { border-left: 1px solid #E8E0D6; padding: 7px; min-height: 56px; }
+  .dc.col-unsorted { background: #FAF7F3; }
+  .dc.col-need     { background: #F2FAF5; }
+  .dc.col-nice     { background: #FFFBF0; }
+  .dc.col-no       { background: #F7F7F7; }
+  .dc.drag-over    { background: #FDE8D4 !important; outline: 2px dashed #BF5700; outline-offset: -3px; border-radius: 6px; }
+
+  /* Feature cards */
+  .fc { background: #FFFFFF; border: 1px solid #E2D9CE; border-radius: 5px; padding: 7px 9px 5px; margin-bottom: 4px; font-size: 0.88rem; color: #3A4550; cursor: grab; display: flex; flex-direction: column; gap: 0; user-select: none; transition: background 0.1s, border-color 0.1s, box-shadow 0.1s; box-shadow: 0 1px 2px rgba(0,0,0,0.05); position: relative; }
+
+  /* Feature tooltip */
+  #ftip { display: none; position: fixed; z-index: 500; max-width: 320px; background: #2E3840; color: #E8E0D8; font-size: 0.74rem; line-height: 1.55; padding: 10px 13px; border-radius: 7px; box-shadow: 0 6px 20px rgba(0,0,0,0.28); pointer-events: none; border-top: 2px solid #BF5700; }
+  .fc:last-child { margin-bottom: 0; }
+  .fc:hover { background: #FDF8F4; border-color: #BF5700; box-shadow: 0 2px 6px rgba(191,87,0,0.1); color: #1C2126; }
+  .fc.dragging { opacity: 0.4; cursor: grabbing; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+  .fc.col-need { border-left: 3px solid #16A34A; }
+  .fc.col-nice { border-left: 3px solid #D97706; }
+  .fc.col-no   { border-left: 3px solid #9CA3AF; }
+  .fc-top { display: flex; gap: 6px; align-items: flex-start; }
+  .dh { color: #C8BFB4; flex-shrink: 0; font-size: 0.8rem; padding-top: 1px; }
+  .ft { flex: 1; line-height: 1.4; }
+  .del { opacity: 0; color: #C8BFB4; cursor: pointer; font-size: 0.86rem; padding: 0 1px; flex-shrink: 0; transition: opacity 0.1s, color 0.1s; }
+  .fc:hover .del { opacity: 1; }
+  .del:hover { color: #C0392B !important; }
+
+  /* Platform badges */
+  .pbs { display: flex; gap: 4px; margin-top: 5px; padding-left: 14px; }
+  .pb { font-size: 0.7rem; font-weight: 700; padding: 2px 6px; border-radius: 3px; letter-spacing: 0.03em; cursor: default; }
+  .pb.cov-n { display: none; }
+  /* Northspyre — blue */
+  .pb.plt-N.cov-y { background: #DBEAFE; color: #1D4ED8; }
+  .pb.plt-N.cov-p { background: transparent; color: #93C5FD; border: 1px solid #BFDBFE; }
+  /* Procore — orange-red */
+  .pb.plt-P.cov-y { background: #FFEDD5; color: #C2410C; }
+  .pb.plt-P.cov-p { background: transparent; color: #FCA572; border: 1px solid #FED7AA; }
+  /* Ingenious — green */
+  .pb.plt-I.cov-y { background: #DCFCE7; color: #15803D; }
+  .pb.plt-I.cov-p { background: transparent; color: #86EFAC; border: 1px solid #BBF7D0; }
+
+  /* ── Export modal ── */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(46,56,64,0.6); z-index: 100; align-items: center; justify-content: center; }
+  .overlay.open { display: flex; }
+  .modal { background: #FFFFFF; border: 1px solid #E2D9CE; border-radius: 10px; width: 780px; max-width: 95vw; max-height: 86vh; display: flex; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,0.18); }
+  .mh { padding: 11px 16px; border-bottom: 1px solid #1A2228; display: flex; align-items: center; gap: 12px; background: #2E3840; border-radius: 10px 10px 0 0; }
+  .mh h2 { font-size: 0.88rem; font-weight: 600; color: #FFFFFF; flex: 1; }
+  .view-toggle { display: flex; border-radius: 5px; overflow: hidden; border: 1px solid #3A444C; }
+  .vbtn { padding: 4px 12px; font-size: 0.75rem; font-weight: 600; cursor: pointer; border: none; background: #3A444C; color: #8A9BA8; transition: all 0.12s; }
+  .vbtn.active { background: #BF5700; color: #fff; }
+  .mx { background: none; border: none; color: #7A8590; cursor: pointer; font-size: 1.1rem; margin-left: 4px; }
+  .mx:hover { color: #FFFFFF; }
+  .mb { padding: 16px 18px; overflow-y: auto; flex: 1; background: #FDFAF7; }
+  .mb pre { font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.71rem; line-height: 1.6; color: #4A5560; white-space: pre-wrap; }
+  .mf { padding: 10px 18px; border-top: 1px solid #E2D9CE; display: flex; gap: 8px; justify-content: flex-end; background: #FDFAF7; border-radius: 0 0 10px 10px; }
+  /* Markdown preview */
+  .prev-md h1 { font-size: 1rem; font-weight: 700; color: #1C2126; margin-bottom: 4px; }
+  .prev-md h2 { font-size: 0.88rem; font-weight: 700; color: #2E3840; margin: 14px 0 6px; padding-bottom: 5px; border-bottom: 2px solid #BF570030; }
+  .prev-md h3 { font-size: 0.8rem; font-weight: 600; color: #BF5700; margin: 10px 0 3px; }
+  .prev-md p { font-size: 0.75rem; color: #7A8590; margin-bottom: 5px; }
+  .prev-md ul { padding-left: 16px; margin-bottom: 6px; }
+  .prev-md li { font-size: 0.78rem; color: #3A4550; line-height: 1.5; margin-bottom: 2px; }
+  .prev-md strong { color: #1C2126; font-weight: 700; }
+  .prev-md em { color: #7A8590; }
+  .prev-md table { width: 100%; border-collapse: collapse; font-size: 0.74rem; margin: 6px 0 12px; }
+  .prev-md th { background: #2E3840; color: #E8E0D8; padding: 6px 10px; text-align: left; font-weight: 600; }
+  .prev-md td { padding: 5px 10px; border-bottom: 1px solid #EDE5DC; color: #3A4550; vertical-align: top; }
+  .prev-md tr:nth-child(even) td { background: #FAF7F3; }
+  /* CSV preview */
+  .prev-csv table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+  .prev-csv th { background: #2E3840; color: #E8E0D8; padding: 6px 10px; text-align: left; font-weight: 600; position: sticky; top: 0; }
+  .prev-csv td { padding: 5px 10px; border-bottom: 1px solid #EDE5DC; color: #3A4550; vertical-align: middle; }
+  .prev-csv tr:hover td { background: #FDF8F4; }
+  .pri { font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+  .pri-need { background: #DCFCE7; color: #15803D; }
+  .pri-nice { background: #FEF3C7; color: #B45309; }
+  .pri-no   { background: #F3F4F6; color: #6B7280; }
+  .pri-un   { background: #F2EDE6; color: #9CA3AF; }
+  .cov-y { color: #15803D; font-weight: 700; }
+  .cov-p { color: #D97706; }
+  .cov-n { color: #D1D5DB; }
+
+  .toast { position: fixed; bottom: 18px; right: 18px; background: #BF5700; color: #FFFFFF; padding: 8px 15px; border-radius: 5px; font-size: 0.82rem; font-weight: 600; opacity: 0; transform: translateY(6px); transition: all 0.18s; pointer-events: none; z-index: 200; box-shadow: 0 2px 8px rgba(191,87,0,0.3); }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd-title">
+    <h1>Platform <span>Features</span></h1>
+    <div class="hd-desc">Drag each feature into the column that reflects your priority. The scorecard updates live to show how well each platform covers your must-haves.</div>
+  </div>
+  <div class="legend">
+    <div class="leg"><div class="leg-dot" style="background:#1D4ED8"></div>Northspyre</div>
+    <div class="leg"><div class="leg-dot" style="background:#C2410C"></div>Procore</div>
+    <div class="leg"><div class="leg-dot" style="background:#15803D"></div>Ingenious.Build</div>
+    <div class="leg" style="margin-left:6px; color:#5A6672">solid = full &nbsp;·&nbsp; outline = partial</div>
+  </div>
+</header>
+
+<!-- Scorecard -->
+<div class="scorecard" id="scorecard"></div>
+
+<div class="toolbar">
+  <input type="text" id="nft" placeholder="Add a feature..." onkeydown="if(event.key==='Enter')addFeature()" />
+  <select id="nfcat"></select>
+  <select id="nfcol">
+    <option value="unsorted">Unsorted</option>
+    <option value="need">Need-to-Have</option>
+    <option value="nice">Nice-to-Have</option>
+    <option value="no">Do Not Need</option>
+  </select>
+  <button class="btn btn-add" onclick="addFeature()">+ Add</button>
+  <div class="spacer"></div>
+  <button class="btn btn-exp" onclick="openExport('md')">Export Markdown</button>
+  <button class="btn btn-exp" onclick="openExport('csv')">Export CSV</button>
+  <button class="btn btn-rst" onclick="resetAll()">Reset</button>
+</div>
+
+<div class="grid-wrap">
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="overlay" id="exp-modal" onclick="if(event.target===this)closeExport()">
+  <div class="modal">
+    <div class="mh">
+      <h2 id="exp-title">Export</h2>
+      <div class="view-toggle">
+        <button class="vbtn active" id="vbtn-preview" onclick="setExpView('preview')">Preview</button>
+        <button class="vbtn" id="vbtn-raw" onclick="setExpView('raw')">Raw</button>
+      </div>
+      <button class="mx" onclick="closeExport()">✕</button>
+    </div>
+    <div class="mb">
+      <div id="exp-preview"></div>
+      <pre id="exp-content" style="display:none"></pre>
+    </div>
+    <div class="mf">
+      <button class="btn btn-exp" onclick="copyExport()">Copy Raw</button>
+      <button class="btn btn-add" onclick="downloadExport()">Download</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="ftip"></div>
+
+<script>
+// ── Platform config ──
+const PLTS = [
+  { key: 'N', label: 'Northspyre',     color: '#1D4ED8', fill: '#DBEAFE', textColor: '#1D4ED8' },
+  { key: 'P', label: 'Procore',        color: '#C2410C', fill: '#FFEDD5', textColor: '#C2410C' },
+  { key: 'I', label: 'Ingenious.Build',color: '#15803D', fill: '#DCFCE7', textColor: '#15803D' },
+];
+
+// Per-feature platform coverage: [N, P, I]  y=yes  p=partial  n=no
+// Based on publicly available platform documentation as of 2025–2026
+const PLT = {
+  // Deal Pipeline & Capital Planning
+  1:  ['y','n','n'],  // deal pipeline, acquisition, site selection
+  2:  ['p','n','n'],  // feasibility & due diligence
+  3:  ['y','n','n'],  // pro forma modeling & scenario planning
+  4:  ['y','p','y'],  // capital planning
+  5:  ['y','n','y'],  // funding source tracking & capital stack
+  6:  ['y','n','p'],  // lender reporting
+  // Budget & Financial Controls
+  7:  ['y','y','y'],  // budget creation & version control
+  8:  ['y','y','y'],  // budget vs actual
+  9:  ['y','y','y'],  // committed cost tracking
+  10: ['y','y','y'],  // actuals tracking & cost aggregation
+  11: ['y','y','y'],  // cost forecasting, EAC & cash flow
+  12: ['y','y','y'],  // variance analysis
+  13: ['y','y','p'],  // contingency tracking
+  // Contracts & Procurement
+  14: ['p','y','y'],  // contract management
+  15: ['y','y','y'],  // commitment tracking
+  16: ['n','y','y'],  // procurement management & sourcing
+  17: ['p','y','y'],  // bid management & RFP workflows
+  18: ['p','y','p'],  // subcontractor prequalification
+  19: ['y','y','y'],  // vendor management
+  // Invoices, Payments & Draws
+  20: ['y','y','y'],  // invoice management & pay apps
+  21: ['p','y','p'],  // retainage tracking
+  22: ['y','y','y'],  // payment approval workflows
+  23: ['y','p','p'],  // draw management multi-source
+  // Change Orders & Document Control
+  24: ['y','y','y'],  // change order management
+  25: ['n','y','y'],  // RFI management
+  26: ['n','y','y'],  // submittal management
+  27: ['n','y','y'],  // drawing/spec management
+  28: ['p','y','y'],  // document management
+  // Scheduling & Project Controls
+  29: ['p','y','y'],  // project scheduling (gantt/CPM)
+  30: ['p','y','y'],  // milestone tracking
+  31: ['p','y','y'],  // task & action item management
+  32: ['n','y','p'],  // issue tracking & risk register
+  33: ['y','y','y'],  // workflow automation & approval routing
+  // Governance & Permissions
+  34: ['y','y','y'],  // audit trails & change logging
+  35: ['y','y','y'],  // role-based permissions
+  36: ['y','y','y'],  // notification management
+  37: ['y','y','y'],  // cost code governance
+  // Portfolio & Reporting
+  38: ['y','y','y'],  // portfolio management
+  39: ['y','y','y'],  // executive dashboards
+  40: ['y','y','y'],  // KPI tracking & analytics
+  41: ['y','y','y'],  // custom reporting & export
+  42: ['y','y','p'],  // data access layer / BI connectors
+  // Workforce & Resources
+  43: ['n','y','n'],  // workforce, timesheets
+  44: ['n','p','n'],  // resource allocation & equipment
+  // Field Execution & Closeout
+  45: ['n','y','p'],  // field execution, daily logs, photos
+  46: ['n','y','p'],  // inspection, QC & safety
+  47: ['n','y','y'],  // punch list & closeout
+  48: ['n','p','n'],  // warranty tracking
+  // Communication & Collaboration
+  49: ['n','y','y'],  // meeting minutes & correspondence
+  50: ['p','y','y'],  // mobile field collaboration
+  // Integrations & Technology
+  51: ['y','y','y'],  // accounting integrations
+  52: ['n','y','n'],  // BIM/model coordination
+  53: ['y','y','p'],  // AI-assisted features
+};
+
+// ── Feature descriptions (shown on hover) ──
+const DESC = {
+  // Deal Pipeline & Capital Planning
+  1:  "Tracks potential projects from initial prospecting through acquisition decision. Manages site selection criteria, deal stage progression, opportunity scoring, and pipeline reporting so nothing falls through the cracks before a project is even approved.",
+  2:  "Structures the pre-acquisition analysis process — market comps, entitlement risk, soil/environmental flags, zoning review, and third-party due diligence tracking. Keeps all diligence deliverables tied to the deal record.",
+  3:  "Builds dynamic project-level financial models showing revenue, cost, debt, and equity returns under multiple scenarios (base, downside, upside). Enables sensitivity analysis on inputs like land cost, hard cost/SF, and absorption pace.",
+  4:  "Plans and tracks total capital requirements across the project lifecycle — equity contributions, debt draws, and reserve allocations — so the capital plan stays aligned with the project budget and schedule.",
+  5:  "Manages the capital stack in detail: equity tranches, construction loan, mezzanine debt, grants, and other funding sources. Tracks draws by source, monitors covenants, and flags if spending deviates from draw schedule.",
+  6:  "Produces lender-required monthly or periodic reporting packages — budget vs actual, draw reconciliation, schedule updates, and required certifications — directly from live project data without manual rework.",
+  // Budget & Financial Controls
+  7:  "Creates the original approved budget by cost code, locks the baseline for variance tracking, and manages versioned revisions (e.g., Budget Rev 2) so you always know what was approved and when. Core to maintaining financial control.",
+  8:  "Compares the approved budget against actual costs paid to date by cost code. The owner's view of cost performance — distinct from contractor-side tracking — showing where money is being spent relative to plan.",
+  9:  "Rolls up all executed contracts, purchase orders, and subcontracts into a single committed cost figure per cost code. Shows total financial exposure even before invoices arrive, which is critical for forecasting.",
+  10: "Pulls actual paid costs from the accounting system (AP, payroll, etc.) and aggregates them into the project cost report. Quality of this feature depends heavily on accounting system integration depth.",
+  11: "Projects cost at completion (EAC) using current actuals plus remaining committed and anticipated costs. Also models monthly cash outflow against draw schedule to flag liquidity gaps before they happen.",
+  12: "Shows the full cost picture in one view: original budget vs committed costs vs actuals vs current forecast — all by cost code. The core tool for identifying overruns early and understanding root causes.",
+  13: "Tracks contingency as a separate line item that draws down as issues arise. Shows how much contingency remains, what it was spent on, and at what rate — giving owners visibility into project risk absorption.",
+  // Contracts & Procurement
+  14: "Manages the full contract hierarchy from prime contract through subcontracts, including executed amounts, approved change orders, and remaining balance. Provides a single source of truth for all contractual commitments.",
+  15: "Tracks every financial commitment made — contracts, subcontracts, purchase orders — in aggregate. Feeds directly into committed cost reporting so the full financial exposure is always visible even before work is invoiced.",
+  16: "Manages the end-to-end procurement process: scope definition, vendor outreach, proposal receipt, award, and PO issuance. Particularly useful for commodity purchasing and equipment procurement workflows.",
+  17: "Runs formal competitive bidding: distribute bid packages to multiple vendors, collect and normalize responses in a bid leveling grid, compare apples-to-apples, and document the award decision for audit purposes.",
+  18: "Screens subcontractors before awarding work — collecting insurance certificates, financial statements, safety records, and references. Automates expiration tracking so lapsed certs don't slip through.",
+  19: "Maintains a vendor/supplier database with performance history, contact information, insurance status, and tier classifications. Supports preferred vendor lists and tracks vendor-level spend across projects.",
+  // Invoices, Payments & Draws
+  20: "Manages the full invoice lifecycle: subcontractor pay application submission, owner review, conditional/unconditional lien waiver collection, and approval routing before payment is released.",
+  21: "Tracks the percentage of each contract withheld as retainage, the cumulative retainage balance held, and triggers for scheduled release — often tied to substantial completion milestones or contract terms.",
+  22: "Routes payment approvals through defined workflows (PM → owner → accounting) with audit trail. Tracks disbursement timing and flags aging invoices to prevent payment disputes and lien exposure.",
+  23: "Manages construction loan draw requests: allocates costs across multiple funding sources (equity vs debt), prepares draw packages for lenders, and reconciles approved draw amounts back to project actuals.",
+  // Change Orders & Document Control
+  24: "Manages the full change order process — contractor pricing, owner negotiation, approval routing, budget impact posting, and contract value update. Tracks potential, pending, and approved COs separately.",
+  25: "Manages Requests for Information from the field: logs the question, routes to the architect or engineer, tracks response time, and posts clarifications back to the relevant drawings and specs.",
+  26: "Tracks all submittals (shop drawings, product data, samples) through the review and approval cycle. Ensures the right versions are reviewed by the right parties before materials are procured or installed.",
+  27: "Stores and versions construction documents — drawings, specifications, addenda — so field teams and subcontractors always work from the current set. Superseded versions are archived but accessible.",
+  28: "Central repository for all project documents beyond drawings: contracts, permits, reports, correspondence, photos. Controls who can access, distribute, or edit each document type.",
+  // Scheduling & Project Controls
+  29: "Builds and maintains the project schedule with Gantt bar representation, task dependencies, and critical path identification. Tracks planned vs actual progress and flags schedule slippage.",
+  30: "Tracks key project milestones (permit issuance, groundbreaking, TCO, substantial completion) against planned dates. Provides a high-level schedule view for owner reporting and executive dashboards.",
+  31: "Manages day-to-day action items, owner-driven tasks, and follow-up items across the project team. Different from formal scheduling — this is the running to-do list that keeps project coordination moving.",
+  32: "Logs field and design issues as they arise, assigns ownership and due dates, tracks resolution, and escalates unresolved items. A risk register extends this to formal project risks with probability and impact scoring.",
+  33: "Automates the routing of approvals through predefined workflows — invoice approvals, change order sign-offs, budget revision approvals — based on role, threshold amounts, and project type rules.",
+  // Governance & Permissions
+  34: "Records every action taken in the system — who changed what, when, and from what previous value. Essential for dispute resolution, audit defense, and understanding how the project financial record evolved.",
+  35: "Controls what each user can see and do based on their role (owner, PM, accounting, lender, contractor). Field-level security prevents unauthorized edits to committed budgets, contract values, or approved draws.",
+  36: "Configures which events trigger notifications to which stakeholders — new invoices, pending approvals, budget overruns, approaching deadlines. Reduces manual follow-up and keeps the right people informed.",
+  37: "Enforces consistent cost code structure across projects in the portfolio. Prevents ad-hoc code creation that makes cross-project reporting unreliable. May include code mapping from contractor/sub billing formats.",
+  // Portfolio & Reporting
+  38: "Provides a unified view across all active projects simultaneously — total portfolio budget, spend, committed costs, and schedule status — enabling owners to manage risk at the program level, not just project by project.",
+  39: "Configurable dashboards surfacing key metrics for different audiences: an executive dashboard might show cost performance and schedule health portfolio-wide; a PM dashboard might show open invoices and pending approvals.",
+  40: "Tracks defined KPIs (cost per unit, schedule performance index, contingency burn rate) over time and across projects. Enables benchmarking and trend analysis for portfolio-level decision-making.",
+  41: "Lets users configure custom reports beyond standard templates, schedule automated delivery (weekly PDF to lender, monthly board package), and export in formats required by external stakeholders.",
+  42: "Exposes project data via APIs, scheduled data exports, or direct connectors to BI tools like Power BI. Critical for organizations that want to build custom reporting or integrate platform data into existing analytics infrastructure.",
+  // Workforce & Resources
+  43: "Tracks worker hours by project and cost code — either via mobile timesheet entry or integration with payroll systems. Supports labor cost allocation, workforce compliance, and productivity analysis.",
+  44: "Plans and tracks the assignment of key resources (project managers, superintendents, specialized equipment) across projects to identify capacity constraints and avoid double-booking.",
+  // Field Execution & Closeout
+  45: "Captures daily field activity: weather, crew counts, work performed, equipment on site, and photos. Field reports create a contemporaneous record that protects the owner in disputes and supports schedule documentation.",
+  46: "Manages formal inspection workflows (city, lender, owner), quality hold points, non-conformance reports, and safety observations. Ensures deficiencies are logged, assigned, and resolved before work proceeds.",
+  47: "Creates and manages the punch list of incomplete or deficient items at project closeout. Tracks item-by-item resolution and links completion to final payment release and certificate of occupancy workflows.",
+  48: "Tracks warranty commitments by system and subcontractor after substantial completion. Logs warranty claims, manages resolution workflows, and maintains a record of warranty coverage periods and contacts.",
+  // Communication & Collaboration
+  49: "Formalizes meeting documentation — agendas, minutes, decisions, and action items — within the project record. Ensures accountability and provides a written record of owner decisions that affect schedule or budget.",
+  50: "Extends full platform functionality to field users on smartphones or tablets, with offline capability so inspectors and superintendents can log data without a cell signal and sync when connected.",
+  // Integrations & Technology
+  51: "Connects to accounting systems (QuickBooks, Sage 300, Yardi, SAP, etc.) to sync invoices, payments, and GL postings bidirectionally. Integration depth varies — some sync only actuals, others handle full AP workflows.",
+  52: "Integrates with BIM authoring tools (Revit, Navisworks) or coordination platforms (BIM 360/ACC) to link model elements to budget items, RFIs, and submittals — enabling model-based cost and quality tracking.",
+  53: "Applies machine learning to flag cost anomalies, predict schedule delays, generate cash flow forecasts, or suggest workflow actions. Capability ranges from basic rule-based alerts to genuine predictive modeling.",
+};
+
+// ── Feature data ──
+const CATS = [
+  'Deal Pipeline & Capital Planning',
+  'Budget & Financial Controls',
+  'Contracts & Procurement',
+  'Invoices, Payments & Draws',
+  'Change Orders & Document Control',
+  'Scheduling & Project Controls',
+  'Governance & Permissions',
+  'Portfolio & Reporting',
+  'Workforce & Resources',
+  'Field Execution & Closeout',
+  'Communication & Collaboration',
+  'Integrations & Technology',
+];
+
+const COLS = [
+  { key: 'unsorted', label: 'Unsorted',     color: '#334155' },
+  { key: 'need',     label: 'Need-to-Have', color: '#22c55e' },
+  { key: 'nice',     label: 'Nice-to-Have', color: '#f59e0b' },
+  { key: 'no',       label: 'Do Not Need',  color: '#475569' },
+];
+
+const DEFAULTS = [
+  { id:1,  cat:'Deal Pipeline & Capital Planning',  text:'Deal pipeline, acquisition tracking & site selection' },
+  { id:2,  cat:'Deal Pipeline & Capital Planning',  text:'Feasibility analysis & due diligence' },
+  { id:3,  cat:'Deal Pipeline & Capital Planning',  text:'Pro forma modeling & scenario planning' },
+  { id:4,  cat:'Deal Pipeline & Capital Planning',  text:'Capital planning' },
+  { id:5,  cat:'Deal Pipeline & Capital Planning',  text:'Funding source tracking & capital stack management' },
+  { id:6,  cat:'Deal Pipeline & Capital Planning',  text:'Lender reporting' },
+  { id:7,  cat:'Budget & Financial Controls',       text:'Budget creation, baseline management & version control' },
+  { id:8,  cat:'Budget & Financial Controls',       text:'Budget vs actual tracking (project controls view)' },
+  { id:9,  cat:'Budget & Financial Controls',       text:'Committed cost tracking (contracts + POs + subcontracts rollup)' },
+  { id:10, cat:'Budget & Financial Controls',       text:'Actuals tracking & cost aggregation from accounting systems' },
+  { id:11, cat:'Budget & Financial Controls',       text:'Cost forecasting, EAC & cash flow forecasting' },
+  { id:12, cat:'Budget & Financial Controls',       text:'Variance analysis (budget vs committed vs actual vs forecast)' },
+  { id:13, cat:'Budget & Financial Controls',       text:'Contingency tracking & drawdown visibility' },
+  { id:14, cat:'Contracts & Procurement',           text:'Contract management (prime, subcontract, change order hierarchy)' },
+  { id:15, cat:'Contracts & Procurement',           text:'Commitment tracking (contracts, POs, subcontracts)' },
+  { id:16, cat:'Contracts & Procurement',           text:'Procurement management & sourcing workflows' },
+  { id:17, cat:'Contracts & Procurement',           text:'Bid management, bid leveling & RFP workflows' },
+  { id:18, cat:'Contracts & Procurement',           text:'Subcontractor prequalification & vendor onboarding' },
+  { id:19, cat:'Contracts & Procurement',           text:'Vendor management & supplier performance tracking' },
+  { id:20, cat:'Invoices, Payments & Draws',        text:'Invoice management, pay applications & billing workflows' },
+  { id:21, cat:'Invoices, Payments & Draws',        text:'Retainage tracking & release scheduling' },
+  { id:22, cat:'Invoices, Payments & Draws',        text:'Payment approval workflows & disbursement tracking' },
+  { id:23, cat:'Invoices, Payments & Draws',        text:'Draw management with multi-source funding allocation' },
+  { id:24, cat:'Change Orders & Document Control',  text:'Change order management (pricing, approval, budget impact)' },
+  { id:25, cat:'Change Orders & Document Control',  text:'RFI management' },
+  { id:26, cat:'Change Orders & Document Control',  text:'Submittal management' },
+  { id:27, cat:'Change Orders & Document Control',  text:'Drawing/specification management with version control' },
+  { id:28, cat:'Change Orders & Document Control',  text:'Document management & controlled document distribution' },
+  { id:29, cat:'Scheduling & Project Controls',     text:'Project scheduling (gantt, dependencies, critical path)' },
+  { id:30, cat:'Scheduling & Project Controls',     text:'Milestone tracking & schedule variance' },
+  { id:31, cat:'Scheduling & Project Controls',     text:'Task & action item management' },
+  { id:32, cat:'Scheduling & Project Controls',     text:'Issue tracking & risk register management' },
+  { id:33, cat:'Scheduling & Project Controls',     text:'Workflow automation & approval routing (budget, invoice, CO)' },
+  { id:34, cat:'Governance & Permissions',          text:'Audit trails, activity history & change logging' },
+  { id:35, cat:'Governance & Permissions',          text:'Role-based permissions, access control & governance rules' },
+  { id:36, cat:'Governance & Permissions',          text:'Notification management & stakeholder routing rules' },
+  { id:37, cat:'Governance & Permissions',          text:'Cost code governance & standardization controls' },
+  { id:38, cat:'Portfolio & Reporting',             text:'Portfolio management (multi-project oversight)' },
+  { id:39, cat:'Portfolio & Reporting',             text:'Executive dashboards & project-level dashboards' },
+  { id:40, cat:'Portfolio & Reporting',             text:'KPI tracking, portfolio analytics & performance reporting' },
+  { id:41, cat:'Portfolio & Reporting',             text:'Custom reporting, scheduled reports & export (Excel/PDF)' },
+  { id:42, cat:'Portfolio & Reporting',             text:'Data access layer (APIs, data dumps, BI connectors like Power BI)' },
+  { id:43, cat:'Workforce & Resources',             text:'Workforce management, labor tracking & timesheets' },
+  { id:44, cat:'Workforce & Resources',             text:'Resource allocation & equipment tracking' },
+  { id:45, cat:'Field Execution & Closeout',        text:'Field execution: daily logs, photos & field reports' },
+  { id:46, cat:'Field Execution & Closeout',        text:'Inspection management, quality control & safety management' },
+  { id:47, cat:'Field Execution & Closeout',        text:'Punch list management, closeout workflows & completion tracking' },
+  { id:48, cat:'Field Execution & Closeout',        text:'Warranty tracking & post-completion management' },
+  { id:49, cat:'Communication & Collaboration',     text:'Meeting minutes, correspondence & action item tracking' },
+  { id:50, cat:'Communication & Collaboration',     text:'Mobile field collaboration & offline sync capabilities' },
+  { id:51, cat:'Integrations & Technology',         text:'Integrations with accounting systems (QuickBooks, Sage, Yardi, ERP)' },
+  { id:52, cat:'Integrations & Technology',         text:'BIM/model coordination integrations' },
+  { id:53, cat:'Integrations & Technology',         text:'AI-assisted features (anomaly detection, forecasting, workflow assistance)' },
+].map(f => ({ ...f, col: 'unsorted' }));
+
+let features = JSON.parse(localStorage.getItem('fpv3') || 'null') || DEFAULTS.map(f => ({...f}));
+let nextId = Math.max(...features.map(f => f.id)) + 1;
+let dragId = null;
+let expFmt = 'md';
+let expView = 'preview';
+
+function save() { localStorage.setItem('fpv3', JSON.stringify(features)); }
+
+// Populate category select
+const catSel = document.getElementById('nfcat');
+CATS.forEach(c => { const o = document.createElement('option'); o.value = o.textContent = c; catSel.appendChild(o); });
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+
+// ── Scorecard ──
+function renderScorecard() {
+  const needFs = features.filter(f => f.col === 'need');
+  const niceFs = features.filter(f => f.col === 'nice');
+  const unsorted = needFs.length + niceFs.length === 0;
+  const scoreNeedFs = unsorted ? features : needFs;
+  const scoreNiceFs = unsorted ? [] : niceFs;
+  const maxScore = scoreNeedFs.length * 3 + scoreNiceFs.length;
+  const subLabel = unsorted ? `all ${features.length} features` : `${needFs.length} needs · ${niceFs.length} nice`;
+
+  const html = PLTS.map(plt => {
+    const pi = PLTS.indexOf(plt);
+    let y=0, p=0;
+    scoreNeedFs.forEach(f => { const c=(PLT[f.id]||['n','n','n'])[pi]; if(c==='y')y++; else if(c==='p')p++; });
+    let ny=0, np=0;
+    scoreNiceFs.forEach(f => { const c=(PLT[f.id]||['n','n','n'])[pi]; if(c==='y')ny++; else if(c==='np')np++; });
+    const score = maxScore > 0 ? Math.round((y*3 + p*1.5 + ny + np*0.5) / maxScore * 100) : 0;
+    const scoreColor = score >= 80 ? '#4ADE80' : score >= 55 ? '#FBB740' : '#F87171';
+    return `<div class="sc-platform">
+      <span class="sc-chip" style="background:${plt.fill};color:${plt.textColor||plt.color}">${plt.key}</span>
+      <span class="sc-name">${plt.label}</span>
+      <div class="sc-bar-wrap"><div class="sc-bar-fill" style="width:${score}%;background:${plt.color}"></div></div>
+      <span class="sc-pct" style="color:${scoreColor}">${score}%</span>
+      <span class="sc-sub">${subLabel}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('scorecard').innerHTML = html;
+}
+
+// ── Grid render ──
+function render() {
+  let headerHtml = `<div class="gh corner">Category</div>`;
+  COLS.forEach(col => {
+    const total = features.filter(f => f.col === col.key).length;
+    headerHtml += `<div class="gh h-${col.key}"><span class="dot" style="background:${col.color}"></span>${col.label}<span class="ct">${total}</span></div>`;
+  });
+
+  let bodyHtml = '';
+  CATS.forEach(cat => {
+    const total = features.filter(f => f.cat === cat).length;
+    const sorted = features.filter(f => f.cat === cat && f.col !== 'unsorted').length;
+
+    bodyHtml += `<div class="cat-card">`;
+    bodyHtml += `<div class="rl">${esc(cat)}<span class="rcount">${sorted} / ${total} sorted</span></div>`;
+
+    COLS.forEach(col => {
+      const items = features.filter(f => f.cat === cat && f.col === col.key);
+      bodyHtml += `<div class="dc col-${col.key}" data-cat="${esc(cat)}" data-col="${col.key}"
+        ondragover="onDragOver(event)" ondrop="onDrop(event)" ondragleave="onDragLeave(event)">`;
+      items.forEach(f => {
+        const pltData = PLT[f.id] || ['n','n','n'];
+        const badges = PLTS.map((p,i) => {
+          const cov = pltData[i];
+          return `<span class="pb plt-${p.key} cov-${cov}" title="${p.label}: ${cov==='y'?'Full support':cov==='p'?'Partial support':'Not supported'}">${p.key}</span>`;
+        }).join('');
+        bodyHtml += `<div class="fc col-${f.col}" draggable="true" data-id="${f.id}"
+          ondragstart="onDragStart(event,${f.id})" ondragend="onDragEnd()">
+          <div class="fc-top">
+            <span class="dh">⠿</span>
+            <span class="ft">${esc(f.text)}</span>
+            <span class="del" onclick="delF(${f.id},event)">✕</span>
+          </div>
+          <div class="pbs">${badges}</div>
+        </div>`;
+      });
+      bodyHtml += '</div>';
+    });
+
+    bodyHtml += `</div>`;
+  });
+
+  document.getElementById('grid').innerHTML =
+    `<div class="grid-header">${headerHtml}</div><div class="grid-body">${bodyHtml}</div>`;
+  renderScorecard();
+}
+
+function onDragStart(e, id) {
+  dragId = id;
+  e.dataTransfer.effectAllowed = 'move';
+  document.getElementById('ftip').style.display = 'none';
+  setTimeout(() => { const el = document.querySelector(`.fc[data-id="${id}"]`); if(el) el.classList.add('dragging'); }, 0);
+}
+function onDragEnd() { document.querySelectorAll('.fc.dragging').forEach(el => el.classList.remove('dragging')); }
+function onDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }
+function onDragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+function onDrop(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  if (dragId === null) return;
+  const newCol = e.currentTarget.dataset.col;
+  const f = features.find(x => x.id === dragId);
+  if (f && f.col !== newCol) { f.col = newCol; save(); render(); }
+  dragId = null;
+}
+
+function addFeature() {
+  const text = document.getElementById('nft').value.trim();
+  if (!text) return;
+  features.push({ id: nextId++, text, cat: document.getElementById('nfcat').value, col: document.getElementById('nfcol').value });
+  save(); render();
+  document.getElementById('nft').value = '';
+  showToast('Added');
+}
+
+function delF(id, e) {
+  e.stopPropagation();
+  features = features.filter(f => f.id !== id);
+  save(); render();
+}
+
+function resetAll() {
+  if (!confirm('Reset everything to defaults (all unsorted)?')) return;
+  features = DEFAULTS.map(f => ({...f}));
+  nextId = 54; save(); render();
+  showToast('Reset');
+}
+
+// ── Export ──
+function renderMd(md) {
+  let h = md
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    // headings
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    // bold / italic
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    // tables: detect header separator lines like |---|---|
+    // process line-by-line
+  ;
+  const lines = h.split('\n');
+  const out = [];
+  let inTable = false, inUl = false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const isTableRow = /^\|/.test(l);
+    const isSep = /^\|[\s\-|:]+\|$/.test(l);
+    const isLi = /^[-*] /.test(l);
+    if (isTableRow && !isSep) {
+      if (!inTable) { out.push('<table>'); inTable = true; }
+      const cells = l.replace(/^\||\|$/g,'').split('|').map(c => c.trim());
+      // peek ahead: if next line is separator, this is a header row
+      const nextIsSep = lines[i+1] && /^\|[\s\-|:]+\|$/.test(lines[i+1]);
+      if (nextIsSep) {
+        out.push('<thead><tr>' + cells.map(c=>`<th>${c}</th>`).join('') + '</tr></thead><tbody>');
+        i++; // skip sep
+      } else {
+        out.push('<tr>' + cells.map(c=>`<td>${c}</td>`).join('') + '</tr>');
+      }
+    } else {
+      if (inTable) { out.push('</tbody></table>'); inTable = false; }
+      if (isLi) {
+        if (!inUl) { out.push('<ul>'); inUl = true; }
+        out.push('<li>' + l.replace(/^[-*] /, '') + '</li>');
+      } else {
+        if (inUl) { out.push('</ul>'); inUl = false; }
+        if (l.trim() === '') { out.push('<p style="margin:4px 0"></p>'); }
+        else if (!/^<[h123ul]/.test(l)) { out.push('<p>' + l + '</p>'); }
+        else { out.push(l); }
+      }
+    }
+  }
+  if (inTable) out.push('</tbody></table>');
+  if (inUl) out.push('</ul>');
+  return out.join('\n');
+}
+
+function renderCsvPreview(csv) {
+  const rows = csv.trim().split('\n').map(r => {
+    const cells = [];
+    let cur = '', inQ = false;
+    for (const ch of r) {
+      if (ch === '"') { inQ = !inQ; }
+      else if (ch === ',' && !inQ) { cells.push(cur); cur = ''; }
+      else { cur += ch; }
+    }
+    cells.push(cur);
+    return cells;
+  });
+  if (!rows.length) return '<em>No data</em>';
+  const priClass = v => {
+    const m = {need:'pri-need', 'nice-to-have':'pri-nice', 'do not need':'pri-no', unsorted:'pri-un'};
+    return m[(v||'').toLowerCase()] || 'pri-un';
+  };
+  const covClass = v => {
+    if (v === '✓') return 'cov-y';
+    if (v === '~') return 'cov-p';
+    return 'cov-n';
+  };
+  const [header, ...body] = rows;
+  let html = '<table class="prev-csv"><thead><tr>' + header.map(h=>`<th>${h}</th>`).join('') + '</tr></thead><tbody>';
+  body.forEach(row => {
+    html += '<tr>';
+    row.forEach((cell, ci) => {
+      // col 1 = priority, cols 3-5 = coverage
+      if (ci === 1) {
+        html += `<td><span class="pri ${priClass(cell)}">${cell}</span></td>`;
+      } else if (ci >= 3) {
+        html += `<td class="${covClass(cell)}">${cell}</td>`;
+      } else {
+        html += `<td>${cell}</td>`;
+      }
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  return html;
+}
+
+function setExpView(v) {
+  expView = v;
+  document.getElementById('vbtn-preview').classList.toggle('active', v === 'preview');
+  document.getElementById('vbtn-raw').classList.toggle('active', v === 'raw');
+  document.getElementById('exp-preview').style.display = v === 'preview' ? '' : 'none';
+  document.getElementById('exp-content').style.display = v === 'raw' ? '' : 'none';
+}
+
+function openExport(fmt) {
+  expFmt = fmt;
+  expView = 'preview';
+  const raw = buildExport(fmt);
+  document.getElementById('exp-content').textContent = raw;
+  document.getElementById('exp-title').textContent = fmt === 'md' ? 'Export Markdown' : 'Export CSV';
+  document.getElementById('exp-preview').innerHTML = fmt === 'md' ? renderMd(raw) : renderCsvPreview(raw);
+  document.getElementById('exp-preview').className = fmt === 'md' ? 'prev-md' : 'prev-csv';
+  setExpView('preview');
+  document.getElementById('exp-modal').classList.add('open');
+}
+function closeExport() { document.getElementById('exp-modal').classList.remove('open'); }
+
+function buildExport(fmt) {
+  const pltIdx = { N:0, P:1, I:2 };
+  const hasCov = (fid, pk) => { const d = PLT[fid]||['n','n','n']; const v = d[pltIdx[pk]]; return v==='y'?'✓':v==='p'?'~':'-'; };
+
+  if (fmt === 'md') {
+    let out = `# Platform Feature Prioritization\n_${new Date().toLocaleDateString()}_ · N=Northspyre P=Procore I=Ingenious.Build · ✓=yes ~=partial -=no\n\n`;
+    // Scorecard summary
+    const needFs = features.filter(f=>f.col==='need');
+    const niceFs = features.filter(f=>f.col==='nice');
+    if (needFs.length + niceFs.length > 0) {
+      out += `## Scorecard\n\n| Platform | Need Coverage | Nice Coverage | Fit Score |\n|---|---|---|---|\n`;
+      PLTS.forEach((plt,pi) => {
+        const maxS = needFs.length*3 + niceFs.length;
+        const needY = needFs.filter(f=>(PLT[f.id]||['n','n','n'])[pi]==='y').length;
+        const needP = needFs.filter(f=>(PLT[f.id]||['n','n','n'])[pi]==='p').length;
+        const niceY = niceFs.filter(f=>(PLT[f.id]||['n','n','n'])[pi]==='y').length;
+        const niceP = niceFs.filter(f=>(PLT[f.id]||['n','n','n'])[pi]==='p').length;
+        const score = maxS>0 ? Math.round((needY*3+needP*1.5+niceY+niceP*0.5)/maxS*100) : 0;
+        out += `| ${plt.label} | ${needY}${needP>0?` +${needP}~`:''}/${needFs.length} | ${niceY}${niceP>0?` +${niceP}~`:''}/${niceFs.length} | **${score}%** |\n`;
+      });
+      out += '\n';
+    }
+    COLS.forEach(col => {
+      const items = features.filter(f => f.col === col.key);
+      if (!items.length) return;
+      out += `## ${col.label} (${items.length})\n\n`;
+      out += `| Feature | Category | N | P | I |\n|---|---|---|---|---|\n`;
+      items.forEach(f => {
+        out += `| ${f.text} | ${f.cat} | ${hasCov(f.id,'N')} | ${hasCov(f.id,'P')} | ${hasCov(f.id,'I')} |\n`;
+      });
+      out += '\n';
+    });
+    return out;
+  } else {
+    let out = 'Priority,Category,Feature,Northspyre,Procore,Ingenious.Build\n';
+    COLS.forEach(col => {
+      features.filter(f => f.col === col.key).forEach(f => {
+        out += `"${col.label}","${f.cat}","${f.text.replace(/"/g,'""')}","${hasCov(f.id,'N')}","${hasCov(f.id,'P')}","${hasCov(f.id,'I')}"\n`;
+      });
+    });
+    return out;
+  }
+}
+
+function copyExport() {
+  navigator.clipboard.writeText(buildExport(expFmt));
+  showToast('Copied');
+}
+function downloadExport() {
+  const ext = expFmt === 'md' ? 'md' : 'csv';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buildExport(expFmt)], { type: 'text/plain' }));
+  a.download = `feature-prioritization.${ext}`; a.click();
+  showToast('Downloaded');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+// ── Feature tooltip ──
+const TIP = document.getElementById('ftip');
+let tipTarget = null;
+document.addEventListener('mouseover', e => {
+  const fc = e.target.closest('.fc[data-id]');
+  if (!fc || fc.classList.contains('dragging')) { return; }
+  const id = parseInt(fc.dataset.id);
+  const desc = DESC[id];
+  if (!desc) return;
+  tipTarget = fc;
+  TIP.textContent = desc;
+  TIP.style.display = 'block';
+  positionTip(e);
+});
+document.addEventListener('mousemove', e => {
+  if (tipTarget) positionTip(e);
+});
+document.addEventListener('mouseout', e => {
+  const fc = e.target.closest('.fc[data-id]');
+  if (fc && fc === tipTarget) {
+    TIP.style.display = 'none';
+    tipTarget = null;
+  }
+});
+function positionTip(e) {
+  const pad = 14, tw = 320, th = TIP.offsetHeight;
+  let x = e.clientX + pad;
+  let y = e.clientY + pad;
+  if (x + tw > window.innerWidth - 8) x = e.clientX - tw - pad;
+  if (y + th > window.innerHeight - 8) y = e.clientY - th - pad;
+  TIP.style.left = x + 'px';
+  TIP.style.top = y + 'px';
+}
+
+render();
+</script>
+</body>
+</html>
