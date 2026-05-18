@@ -20,7 +20,14 @@
   .leg-dot { width: 9px; height: 9px; border-radius: 2px; }
 
   /* ── Scorecard — compact inline strip ── */
-  .scorecard { flex-shrink: 0; background: #242D34; border-bottom: 1px solid #1A2228; display: flex; padding: 0 24px; }
+  .scorecard { flex-shrink: 0; background: #242D34; border-bottom: 1px solid #1A2228; display: flex; padding: 0 24px; position: relative; }
+  .sc-info { display: flex; align-items: center; padding: 0 16px 0 0; cursor: default; position: relative; order: -1; }
+  .sc-info-icon { width: 17px; height: 17px; border-radius: 50%; background: #3A444C; color: #A8B4BC; font-size: 0.7rem; font-style: italic; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: help; }
+  .sc-info-icon:hover { background: #BF5700; color: #fff; }
+  .sc-tooltip { display: none; position: absolute; top: calc(100% + 10px); left: 0; background: #FFFFFF; color: #1C2126; font-size: 0.78rem; line-height: 1.7; padding: 14px 16px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); width: 300px; pointer-events: none; border-left: 3px solid #BF5700; z-index: 200; white-space: normal; }
+  .sc-tooltip strong { color: #BF5700; }
+  .sc-tooltip::after { content: ''; position: absolute; bottom: 100%; left: 12px; border: 7px solid transparent; border-bottom-color: #FFFFFF; }
+  .sc-info:hover .sc-tooltip { display: block; }
   .sc-platform { display: flex; align-items: center; gap: 10px; flex: 1; padding: 8px 20px; border-right: 1px solid #3A444C; }
   .sc-platform:first-child { padding-left: 0; }
   .sc-platform:last-child { border-right: none; }
@@ -57,6 +64,7 @@
 
   /* Each category = its own card */
   .cat-card { display: grid; grid-template-columns: 162px repeat(4, 1fr); border-radius: 10px; overflow: hidden; border: 1px solid #DDD5C8; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+  .cat-card.collapsed .dc { display: none; }
 
   /* Column headers */
   .gh { background: #2E3840; border-right: 1px solid #3E4850; padding: 11px 14px; font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; gap: 7px; color: #E8E0D8; border-bottom: 3px solid transparent; }
@@ -69,8 +77,16 @@
   .gh.h-no       { border-bottom-color: #7A8590; }
 
   /* Row labels — dark left panel of each card */
-  .rl { background: #2E3840; padding: 12px 13px; font-size: 0.75rem; font-weight: 700; color: #A8B4BC; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.45; border-right: 1px solid #3E4850; }
-  .rl .rcount { color: #5A6672; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 0.72rem; display: block; margin-top: 5px; }
+  .rl { background: #2E3840; padding: 12px 13px 10px; font-size: 0.75rem; font-weight: 700; color: #A8B4BC; text-transform: uppercase; letter-spacing: 0.05em; line-height: 1.45; border-right: 1px solid #3E4850; position: relative; transition: background 0.12s; cursor: pointer; user-select: none; }
+  .rl:hover { background: #364450; }
+  .rl .rcount { color: #5A6672; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 0.72rem; display: block; margin-top: 4px; }
+  .rl .chev { position: absolute; top: 12px; right: 10px; font-size: 0.65rem; color: #4A5860; transition: transform 0.2s; }
+  .cat-card.collapsed .rl .chev { transform: rotate(-90deg); }
+  .rl .done-badge { display: inline-block; margin-left: 5px; color: #4ADE80; font-size: 0.8rem; vertical-align: middle; }
+  /* Progress bar inside row label */
+  .rl-bar { height: 3px; border-radius: 2px; background: #3A444C; margin-top: 7px; overflow: hidden; }
+  .rl-bar-fill { height: 100%; border-radius: 2px; background: #BF5700; transition: width 0.4s ease, background 0.3s; }
+  .rl-bar-fill.full { background: #4ADE80; }
 
   /* Drop cells */
   .dc { border-left: 1px solid #E8E0D6; padding: 7px; min-height: 56px; }
@@ -450,6 +466,7 @@ let nextId = Math.max(...features.map(f => f.id)) + 1;
 let dragId = null;
 let expFmt = 'md';
 let expView = 'preview';
+let openCat = CATS[0];
 
 function save() { localStorage.setItem('fpv3', JSON.stringify(features)); }
 
@@ -486,7 +503,20 @@ function renderScorecard() {
     </div>`;
   }).join('');
 
-  document.getElementById('scorecard').innerHTML = html;
+  const tipHtml = `<div class="sc-info">
+    <div class="sc-info-icon">i</div>
+    <div class="sc-tooltip">
+      <strong>How scores are calculated</strong><br><br>
+      Each platform earns points per feature based on your sorting:<br><br>
+      · Need-to-have: <strong>3 pts</strong> (full) · <strong>1.5 pts</strong> (partial)<br>
+      · Nice-to-have: <strong>1 pt</strong> (full) · <strong>0.5 pts</strong> (partial)<br>
+      · Do not need: <strong>ignored</strong><br><br>
+      Score = earned points ÷ max possible points.<br><br>
+      Before any sorting, all features are weighted equally as a baseline.
+    </div>
+  </div>`;
+
+  document.getElementById('scorecard').innerHTML = html + tipHtml;
 }
 
 // ── Grid render ──
@@ -501,9 +531,21 @@ function render() {
   CATS.forEach(cat => {
     const total = features.filter(f => f.cat === cat).length;
     const sorted = features.filter(f => f.cat === cat && f.col !== 'unsorted').length;
+    const pct = total ? Math.round(sorted / total * 100) : 0;
+    const done = sorted === total;
+    const isOpen = cat === openCat;
+    const catId = 'cat-' + cat.replace(/[^a-z0-9]/gi,'_');
 
-    bodyHtml += `<div class="cat-card">`;
-    bodyHtml += `<div class="rl">${esc(cat)}<span class="rcount">${sorted} / ${total} sorted</span></div>`;
+    bodyHtml += `<div class="cat-card${isOpen ? '' : ' collapsed'}" id="${catId}">`;
+
+    // Clickable header row
+    const catAttr = cat.replace(/"/g, '&quot;');
+    bodyHtml += `<div class="rl" data-cat="${catAttr}" onclick="toggleCat(this.dataset.cat)">
+      ${esc(cat)}${done ? '<span class="done-badge">✓</span>' : ''}
+      <span class="rcount">${sorted} / ${total} sorted</span>
+      <div class="rl-bar"><div class="rl-bar-fill${done?' full':''}" style="width:${pct}%"></div></div>
+      <span class="chev">▼</span>
+    </div>`;
 
     COLS.forEach(col => {
       const items = features.filter(f => f.cat === cat && f.col === col.key);
@@ -528,12 +570,47 @@ function render() {
       bodyHtml += '</div>';
     });
 
-    bodyHtml += `</div>`;
+    bodyHtml += `</div>`; // end cat-card
   });
 
   document.getElementById('grid').innerHTML =
     `<div class="grid-header">${headerHtml}</div><div class="grid-body">${bodyHtml}</div>`;
+
   renderScorecard();
+}
+
+function toggleCat(cat) {
+  openCat = (openCat === cat) ? null : cat;
+  render();
+  if (openCat) scrollToCat(openCat);
+}
+
+function jumpToCat(cat) {
+  if (!cat) return;
+  openCat = cat;
+  render();
+  scrollToCat(cat);
+  document.getElementById('jump-select').value = '';
+}
+
+function scrollToCat(cat) {
+  const id = 'cat-' + cat.replace(/[^a-z0-9]/gi,'_');
+  const el = document.getElementById(id);
+  if (!el) return;
+  const wrap = document.querySelector('.grid-wrap');
+  const stickyH = document.querySelector('.grid-header')?.offsetHeight || 0;
+  const rect = el.getBoundingClientRect();
+  const wrapRect = wrap.getBoundingClientRect();
+  const adjust = rect.top - wrapRect.top - stickyH - 10;
+  wrap.scrollBy({ top: adjust, behavior: 'smooth' });
+}
+
+function nextUnsorted() {
+  const idx = openCat ? CATS.indexOf(openCat) : -1;
+  // Search from after current, then wrap
+  const order = [...CATS.slice(idx + 1), ...CATS.slice(0, idx + 1)];
+  const next = order.find(c => features.some(f => f.cat === c && f.col === 'unsorted'));
+  if (next) { openCat = next; render(); scrollToCat(next); }
 }
 
 function onDragStart(e, id) {
@@ -711,7 +788,7 @@ function buildExport(fmt) {
         const score = maxS>0 ? Math.round((needY*3+needP*1.5+niceY+niceP*0.5)/maxS*100) : 0;
         out += `| ${plt.label} | ${needY}${needP>0?` +${needP}~`:''}/${needFs.length} | ${niceY}${niceP>0?` +${niceP}~`:''}/${niceFs.length} | **${score}%** |\n`;
       });
-      out += '\n';
+      out += `\n_Scoring methodology: Need-to-have features are weighted 3× (full coverage) or 1.5× (partial). Nice-to-have features are weighted 1× (full) or 0.5× (partial). Do-not-need features are excluded. Fit Score = earned points ÷ max possible points._\n\n`;
     }
     COLS.forEach(col => {
       const items = features.filter(f => f.col === col.key);
@@ -746,6 +823,21 @@ function downloadExport() {
   a.download = `feature-prioritization.${ext}`; a.click();
   showToast('Downloaded');
 }
+
+// ── Keyboard nav ──
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  const idx = openCat ? CATS.indexOf(openCat) : -1;
+  if (e.key === ']' || e.key === 'ArrowRight') {
+    const next = CATS[(idx + 1) % CATS.length];
+    openCat = next; render(); scrollToCat(next); e.preventDefault();
+  } else if (e.key === '[' || e.key === 'ArrowLeft') {
+    const prev = CATS[(idx - 1 + CATS.length) % CATS.length];
+    openCat = prev; render(); scrollToCat(prev); e.preventDefault();
+  } else if (e.key === 'n' || e.key === 'N') {
+    nextUnsorted(); e.preventDefault();
+  }
+});
 
 function showToast(msg) {
   const t = document.getElementById('toast');
